@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arborea</title>
+    <style>
+        body {
+            background-color: #0a192f;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        #viewport {
+            width: 100vw;
+            height: 100vh;
+            overflow: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 100px 40px;
+            box-sizing: border-box;
+            cursor: grab;
+            user-select: none;
+        }
+        #viewport.dragging {
+            cursor: grabbing;
+        }
+        #tree-container {
+            transform-origin: center center;
+            transition: transform 0.05s linear;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: grab;
+            user-select: none;
+        }
+        #viewport.dragging #tree-container {
+            cursor: grabbing;
+        }
+ 
+        /* --- ESTRUTURA DA ÁRVORE --- */
+        .family-unit { display: flex; flex-direction: column; align-items: center; position: relative; }
+        .parents-row { display: flex; justify-content: center; align-items: flex-end; gap: 40px; position: relative; padding-bottom: 30px; }
+        .children-row { display: flex; justify-content: center; gap: 40px; position: relative; padding-top: 30px; }
+ 
+        /* --- LINHAS CONECTORAS --- */
+        .parents-row::after { content: ''; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 2px; height: 30px; background-color: #718096; display: none; z-index: 1; }
+        .parents-row:has(.family-unit)::after { display: block; }
+ 
+        .parents-row > .family-unit:first-child:nth-last-child(n+2)::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 62%;
+            height: 2px;
+            background-color: #718096;
+        }
+        .parents-row > .family-unit:nth-child(2)::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            right: 50%;
+            width: 62%;
+            height: 2px;
+            background-color: #718096;
+        } 
+        .parents-row > .family-unit { position: relative; }
+        .parents-row > .family-unit::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px;
+            height: 30px;
+            background-color: #718096;
+        }
+        .family-unit:has(.children-row > .family-unit) > .siblings-row::after { display: block; }
+ 
+        .children-row > .family-unit::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px;
+            height: 30px;
+            background-color: #718096;
+            z-index: 1;
+        }
+        .children-row > .family-unit::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: #718096;
+            z-index: 0;
+        }
+ 
+        /* --- CARD INDIVIDUAL --- */
+        .person-card {
+            background: linear-gradient(145deg, #f0f0f0, #bebebe);
+            border: 2px solid #a1a1a1;
+            border-radius: 8px;
+            width: 180px;
+            min-height: 220px;
+            padding: 30px 20px 20px 20px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            color: #1a1a1a;
+            position: relative;
+            box-sizing: border-box;
+        }
+ 
+        .card-btn {
+            position: absolute;
+            background-color: #1e293b;
+            color: #ffffff;
+            border: 1px solid #4a5568;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: bold;
+            transition: background 0.2s, transform 0.1s;
+            z-index: 10;
+            padding: 0;
+            margin: 0;
+            line-height: 1;
+        }
+        .card-btn:hover { background-color: #334155; }
+        .btn-north { top: 6px; left: 50%; transform: translateX(-50%); }
+        .btn-north:hover { transform: translateX(-50%) scale(1.1); }
+ 
+        .del-btn {
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            background-color: #991b1b;
+            color: #ffffff;
+            border: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            z-index: 11;
+            padding: 0;
+        }
+        .del-btn:hover { background-color: #7f1d1d; }
+ 
+        .info-btn {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            background-color: #1e293b;
+            color: #ffffff;
+            border: 1px solid #4a5568;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: bold;
+            z-index: 11;
+            padding: 0;
+        }
+        .info-btn:hover { background-color: #334155; }
+ 
+        .photo-box {
+            width: 86px;
+            height: 86px;
+            border-radius: 50%;
+            background-color: #d1d5db;
+            border: 2px solid #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            overflow: hidden;
+            margin-bottom: 8px;
+            position: relative;
+            margin-top: 4px;
+        }
+        .photo-box img { width: 100%; height: 100%; object-fit: cover; }
+        .photo-placeholder { font-size: 20px; color: #6b7280; }
+ 
+        .card-name { font-size: 12px; font-weight: bold; margin-bottom: 4px; width: 100%; word-wrap: break-word; }
+        .card-birth-place, .card-birth-date { font-size: 10px; color: #4b5563; margin-bottom: 1px; width: 100%; word-wrap: break-word; }
+        .card-death-place, .card-death-date { font-size: 10px; color: #7f1d1d; margin-bottom: 1px; width: 100%; word-wrap: break-word; }
+       
+        /* --- QUADRO SOBREPOSTO DE BIOGRAFIA --- */
+        .bio-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 20000;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .bio-overlay.active { display: flex; }
+        .bio-modal {
+            width: min(600px, 90vw);
+            max-height: 85vh;
+            background: #f8fafc;
+            border: 2px solid #4a5568;
+            border-radius: 12px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .bio-modal-header {
+            background: #102a49;
+            color: #ffffff;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .bio-modal-close {
+            background: #991b1b;
+            color: #ffffff;
+            border: none;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .bio-modal-close:hover { background: #7f1d1d; }
+        .bio-modal-content { padding: 16px; overflow-y: auto; }
+        .bio-person-name { font-size: 16px; font-weight: bold; color: #1e293b; margin-bottom: 12px; }
+        
+        .bio-editor-toolbar { display: flex; align-items: center; margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
+        .bio-image-btn {
+            background: #1e293b;
+            color: #ffffff;
+            border: 1px solid #4a5568;
+            border-radius: 6px;
+            padding: 7px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .bio-image-btn:hover { background: #334155; }
+        .bio-editor {
+            width: 100%;
+            min-height: 300px;
+            max-height: 50vh;
+            overflow-y: auto;
+            box-sizing: border-box;
+            border: 1px solid #94a3b8;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: inherit;
+            font-size: 13px;
+            line-height: 1.5;
+            color: #1e293b;
+            background: #ffffff;
+            outline: none;
+        }
+        .bio-editor:focus { border-color: #4a5568; box-shadow: 0 0 0 2px rgba(74, 85, 104, 0.2); }
+        .bio-editor:empty::before { content: attr(data-placeholder); color: #9ca3af; font-style: italic; }
+        .bio-editor img { display: block; max-width: 100%; height: auto; margin: 10px auto; border-radius: 6px; border: 1px solid #cbd5e1; }
+        
+        .bio-modal-footer { padding: 10px 16px; display: flex; justify-content: flex-end; border-top: 1px solid #cbd5e1; }
+        .bio-save-btn { background: #1e293b; color: #ffffff; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-weight: bold; }
+        .bio-save-btn:hover { background: #334155; }
+
+        [contenteditable="true"] { outline: none; padding: 2px; cursor: text; }
+        [contenteditable="true"]:hover { background-color: rgba(0, 0, 0, 0.05); border-radius: 4px; }
+        [contenteditable="true"]:focus { background-color: #ffffff; box-shadow: 0 0 0 2px #4a5568; border-radius: 4px; }
+        [contenteditable="true"]:empty::before { content: attr(data-placeholder); color: #9ca3af; font-style: italic; }
+ 
+        /* BARRA SUPERIOR ARBOREA */
+        .arborea-topbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 48px;
+            background: linear-gradient(145deg, #eeeeee, #c5c5c5);
+            border: 1px solid #a5a5a5;
+            border-radius: 7px;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255,255,255,0.7);
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            padding: 0 14px;
+            box-sizing: border-box;
+            z-index: 10000;
+            user-select: none;
+        }
+ 
+        /* Extremidade esquerda & Menu */
+        .arborea-brand { justify-self: start; display: flex; align-items: center; gap: 7px; min-width: 0; }
+        
+        .arborea-menu-container { position: relative; display: inline-block; }
+        .arborea-menu-btn {
+            background: #1e293b;
+            color: #ffffff;
+            border: 1px solid #4a5568;
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+            padding: 0;
+        }
+        .arborea-menu-btn:hover { background: #334155; }
+
+        .arborea-dropdown-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            background: #1e293b;
+            border: 1px solid #4a5568;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            display: none;
+            flex-direction: column;
+            min-width: 200px;
+            z-index: 20000;
+            overflow: hidden;
+        }
+        .arborea-dropdown-menu.active { display: flex; }
+        .arborea-dropdown-item {
+            background: none;
+            border: none;
+            color: #f1f5f9;
+            padding: 12px 16px;
+            text-align: left;
+            font-size: 13px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            width: 100%;
+            white-space: nowrap;
+            transition: background 0.2s;
+        }
+        .arborea-dropdown-item:hover { background: #334155; }
+
+        .arborea-branch { font-size: 21px; line-height: 1; color: #365d43; transform: rotate(-8deg); }
+        .arborea-name { color: #31553d; font-size: 20px; font-weight: 800; letter-spacing: 0.3px; line-height: 1; }
+ 
+        /* Texto central */
+        .arborea-title { justify-self: center; color: #263b2e; font-size: 15px; font-weight: 700; white-space: nowrap; text-align: center; }
+ 
+        /* Extremidade direita */
+        .arborea-copy { justify-self: end; color: #4b5563; font-size: 9px; line-height: 1.25; text-align: right; white-space: nowrap; }
+ 
+        @media (max-width: 700px) {
+            .arborea-topbar { width: 96vw; height: 44px; padding: 0 9px; }
+            .arborea-name { font-size: 17px; }
+            .arborea-title { font-size: 12px; }
+            .arborea-copy { font-size: 7px; }
+            .arborea-branch { font-size: 17px; }
+        }
+ 
+        /* TELA DE BOAS-VINDAS DO ARBOREA */
+        .welcome-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 30000;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .welcome-overlay.active { display: flex; }
+        .welcome-modal {
+            width: min(620px, 92vw);
+            max-height: 85vh;
+            background: linear-gradient(145deg, #173e65, #0d2742);
+            color: #ffffff;
+            border: 1px solid #5d7fa0;
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+        .welcome-header { padding: 20px 24px; text-align: center; border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
+        .welcome-title { margin: 0; color: #ffffff; font-size: 25px; font-weight: 800; line-height: 1.2; }
+        .welcome-content { padding: 20px 24px 10px 24px; overflow-y: auto; max-height: 55vh; box-sizing: border-box; }
+        .welcome-text { margin: 0; color: #f1f5f9; font-size: 14px; line-height: 1.7; text-align: left; }
+        .welcome-footer { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 20px 24px; }
+        .welcome-btn {
+            min-width: 88px;
+            height: 38px;
+            padding: 0 16px;
+            border-radius: 7px;
+            border: 1px solid #5d7fa0;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
+        }
+        .welcome-btn:active { transform: scale(0.97); }
+        .welcome-close-btn { background: #28577f; color: #ffffff; }
+        .welcome-close-btn:hover { background: #326a97; }
+        .welcome-never-btn { background: #dbe2e9; color: #17202a; border-color: #aebbc8; }
+        .welcome-never-btn:hover { background: #ffffff; }
+ 
+        @media (max-width: 600px) {
+            .welcome-overlay { padding: 12px; }
+            .welcome-modal { width: 94vw; max-height: 90vh; }
+            .welcome-header { padding: 17px 18px; }
+            .welcome-title { font-size: 21px; }
+            .welcome-content { padding: 17px 18px 8px 18px; max-height: 62vh; }
+            .welcome-text { font-size: 13px; line-height: 1.6; }
+            .welcome-footer { padding: 17px 12px; gap: 10px; flex-wrap: wrap; }
+            .welcome-btn { height: 38px; font-size: 12px; } 
+        }
+    </style>
+</head>
+<body>
+ 
+<!-- BARRA SUPERIOR ARBOREA -->
+<div class="arborea-topbar">
+    <div class="arborea-brand">
+        <div class="arborea-menu-container">
+            <button type="button" class="arborea-menu-btn" title="Menu do Arborea" onclick="toggleMenu(event)">☰</button>
+            <div id="arborea-dropdown" class="arborea-dropdown-menu">
+                <button type="button" class="arborea-dropdown-item" onclick="exportTree()">Salvar/Exportar árvore</button>
+                <button type="button" class="arborea-dropdown-item" onclick="document.getElementById('import-file-input').click()">Importar árvore</button>
+                <button type="button" class="arborea-dropdown-item" onclick="openAboutModal()">Sobre</button>
+            </div>
+            <input type="file" id="import-file-input" accept=".json,.txt" style="display:none;" onchange="importTree(event)">
+        </div>
+        <span class="arborea-branch">🌿</span>
+        <span class="arborea-name">Arborea</span>
+    </div>
+    <div class="arborea-title">
+        Minha Árvore Genealógica
+    </div>
+    <div class="arborea-copy">
+        Arborea — © 2026 Artur Mendes Kur.<br>
+        CC BY-ND — Este programa é gratuito.
+    </div>
+</div>
+
+<div id="viewport">
+    <div id="tree-container">
+        <div class="family-unit" id="root-unit">
+            <div class="parents-row"></div>
+            <div class="siblings-row">
+               <div class="person-card">
+                   <button type="button" class="del-btn" onclick="deleteCard(this)" title="Excluir">×</button>
+                   <button type="button" class="info-btn" onclick="toggleBio(this)" title="Biografia / Informações">?</button>
+                   <button type="button" class="card-btn btn-north" onclick="handleParentClick(event, this)" title="Clique: +1 Ascendente | Duplo Clique: Pai e Mãe">+</button>
+                   <div class="photo-box" onclick="this.querySelector('.file-input').click()">
+                       <span class="photo-placeholder">📷</span>
+                       <img class="photo-img" src="" style="display:none;" />
+                       <input type="file" accept="image/*" class="file-input" onchange="window.handleImageUpload(event, this)" onclick="event.stopPropagation();" style="display:none;" />
+                   </div>
+                   <div class="card-name" contenteditable="true" data-placeholder="Seu Nome"></div>
+                   <div class="card-birth-place" contenteditable="true" data-placeholder="Local de nascimento"></div>
+                   <div class="card-birth-date" contenteditable="true" data-placeholder="Data de nascimento"></div>
+                   <div class="card-death-place" contenteditable="true" data-placeholder="Local de falecimento"></div>
+                   <div class="card-death-date" contenteditable="true" data-placeholder="Data de falecimento"></div>
+               </div>
+            </div>
+            <div class="children-row"></div>
+        </div>
+    </div>
+</div>
+ 
+<!-- QUADRO SOBREPOSTO DE INFORMAÇÕES -->
+<div id="bio-overlay" class="bio-overlay">
+    <div class="bio-modal">
+        <div class="bio-modal-header">
+            <span>Informações / Biografia</span>
+            <button type="button" class="bio-modal-close" onclick="closeBioModal()" title="Fechar"> × </button>
+        </div>
+        <div class="bio-modal-content">
+            <div id="bio-person-name" class="bio-person-name"></div>
+            <div class="bio-editor-toolbar">
+                <button type="button" class="bio-image-btn" onclick="document.execCommand('bold', false, null)" title="Negrito"><b>N</b></button>
+                <button type="button" class="bio-image-btn" onmousedown="event.preventDefault(); document.execCommand('italic', false, null)" title="Itálico"><i>I</i></button>
+                <button type="button" class="bio-image-btn" onmousedown="event.preventDefault(); document.execCommand('underline', false, null)" title="Sublinhado"><u>S</u></button>
+                <button type="button" class="bio-image-btn" onclick="document.getElementById('bio-image-input').click()">🖼️ Adicionar imagem</button>
+                <input type="file" id="bio-image-input" accept="image/*" multiple style="display:none;" onchange="addBioImages(event)">
+            </div>
+            <div id="bio-editor" class="bio-editor" contenteditable="true" data-placeholder="Digite aqui informações biográficas, histórico, profissão, acontecimentos, documentos, observações..."></div>
+        </div>
+        <div class="bio-modal-footer">
+            <button type="button" class="bio-save-btn" onclick="saveBioModal()">Salvar</button>
+        </div>
+    </div>
+</div>
+
+<!-- QUADRO SOBREPOSTO DE SOBRE -->
+<div id="about-overlay" class="bio-overlay">
+    <div class="bio-modal" style="width: min(550px, 90vw);">
+        <div class="bio-modal-header">
+            <span>Sobre o Arborea</span>
+            <button type="button" class="bio-modal-close" onclick="closeAboutModal()" title="Fechar">×</button>
+        </div>
+        <div class="bio-modal-content" style="color: #1e293b; line-height: 1.6; font-size: 14px;">
+            <p>O <strong>Arborea</strong> é um programa gratuito para computador para criação e organização de árvores genealógicas pessoais. Ele funciona diretamente no navegador, sem necessidade de instalação e sem necessidade de conexão com a internet durante o uso. A árvore é criada e editada diretamente na página do programa.</p>
+<p>O objetivo do Arborea é oferecer uma maneira simples de registrar informações familiares, incluindo nomes, locais e datas de nascimento e falecimento, fotografias, informações biográficas, nomes de irmãos e filhos e imagens relacionadas aos registros familiares.</p>
+<h2>Como funciona</h2>
+<p>Ao abrir o Arborea pela primeira vez, será apresentada uma tela de boas-vindas explicando as principais funções do programa. A árvore começa com um card para a pessoa que está criando a árvore.</p>
+<p>Cada card possui espaço para fotografia; nome; local de nascimento; data de nascimento; local de falecimento; data de falecimento; botão <code>×</code> para excluir o card; botão <code>+</code> para adicionar ascendentes; e botão <code>?</code> para abrir as informações e a biografia. O botão <code>+</code> permite construir a árvore para cima. O primeiro clique cria o "pai" e o segundo a "mãe". A partir desses cards é possível continuar acrescentando avós, bisavós e outras gerações. O botão <code>?</code> abre o quadro de <strong>Informações / Biografia</strong>, onde podem ser acrescentados textos, informações sobre a pessoa, nomes de irmãos e filhos e imagens.</p>
+<p>É possível adicionar uma fotografia ao card de cada pessoa e no campo de informações e biografia. Essas imagens podem ser utilizadas, por exemplo, para registrar fotografias antigas, documentos, certidões, registros ou outros materiais relacionados à história familiar. Para ascendentes que não possuam fotografia conhecida, pode-se utilizar uma imagem representativa, como a bandeira do Estado ou país de origem.</p>
+<h2>Primeiros passos</h2>
+<ol>
+<li>Abra o arquivo HTML do Arborea.</li>
+<li>Preencha o card inicial.</li>
+<li>Adicione sua fotografia.</li>
+<li>Preencha seus dados.</li>
+<li>Utilize o botão <code>+</code> para adicionar seus pais.</li>
+<li>Continue construindo as gerações anteriores.</li>
+<li>Utilize o botão <code>?</code> para acrescentar informações biográficas e imagens.</li>
+<li>O Arborea salvará automaticamente as alterações no navegador.</li>
+<li>Utilize regularmente <strong>Salvar/Exportar árvore</strong> para backup.</li>
+</ol>
+<h2>Salvamento automático</h2>
+<p>Durante o uso, o Arborea salva automaticamente as alterações da árvore no armazenamento local (<code>localStorage</code>) do navegador. Isso permite fechar o arquivo HTML e posteriormente abri-lo novamente no mesmo ambiente, mantendo as informações que estavam na árvore. Esse armazenamento é local. Portanto, a árvore salva em um computador ou navegador não é automaticamente transferida para outro computador ou navegador. Se você abrir o Arborea em outro computador, em outro navegador ou em um ambiente onde os dados locais não estejam disponíveis, a árvore salva anteriormente poderá não aparecer.</p>
+<p>Por isso, quando a árvore possuir informações importantes, recomenda-se utilizar regularmente a função do Menu: <strong>Salvar/Exportar árvore</strong>. A exportação cria um arquivo no formato <strong>JSON</strong> contendo os dados da árvore. Esse arquivo pode ser guardado em um pendrive, HD externo, computador, serviço de armazenamento ou outro local seguro. Ao trocar de computador, abra o Arborea e, no Menu, clique em <strong>Importar árvore</strong>. Você deve então selecionar o arquivo JSON salvo anteriormente no pendrive ou outro dispositivo conectado ao computador, e a árvore será carregada no novo ambiente.</p>
+<h2>Privacidade</h2>
+<p>O Arborea foi desenvolvido para funcionar localmente. As informações inseridas na árvore não são enviadas automaticamente para um servidor do Arborea. Entretanto, isso não significa que os dados estejam protegidos contra qualquer acesso ao computador. Fotografias, documentos e informações familiares inseridos na árvore devem ser tratados como informações pessoais. Ao compartilhar o arquivo HTML ou uma árvore exportada em JSON com outra pessoa, verifique primeiro se o arquivo contém informações que você realmente deseja compartilhar.</p>
+<h2>Compartilhamento do programa</h2>
+<p>O arquivo HTML do Arborea pode ser disponibilizado para outras pessoas, e a  pessoa que receber o programa poderá abrir o arquivo e criar sua própria árvore. E lembre-se: Compartilhe o aplicativo Arborea, nunca seu arquivo <strong>JSON</strong>, que terá salvas suas informações.</p>
+<h2>Licença</h2>
+<p>O Arborea é disponibilizado gratuitamente. A licença permite o compartilhamento da obra, respeitando as condições estabelecidas pela licença CC BY-ND.</p>
+<p><strong>Arborea — © 2026 Artur Mendes Kur</strong></p>
+<p><strong>CC BY-ND Este programa é gratuito.</strong></p>
+        </div>
+        <div class="bio-modal-footer">
+            <button type="button" class="bio-save-btn" onclick="closeAboutModal()">Fechar</button>
+        </div>
+    </div>
+</div>
+
+<div id="welcome-overlay" class="welcome-overlay">
+    <div class="welcome-modal">
+        <div class="welcome-header">
+            <h1 class="welcome-title">Bem-vindo ao Arborea!</h1>
+        </div>
+        <div class="welcome-content">
+            <p class="welcome-text">
+                Crie sua árvore genealógica de forma simples e gratuita. Comece preenchendo seu nome, local e data de nascimento, e não esqueça de adicionar sua foto de perfil e uma foto para cada pessoa na sua árvore. Para ascendentes que não possuam imagem, recomendo colocar na foto de perfil a bandeira do estado/país de origem. Para adicionar os seus pais, clique duas vezes no botão “+” na parte superior do card. Isso criará cards para os pais e, a partir deles, você poderá continuar adicionando avós, bisavós e outras gerações. Para retirar os campos de falecimento de pessoas vivas, clique para editar, pressione a tecla de espaço e depois clique fora do campo. O botão “?” permite acrescentar informações biográficas, nomes de irmãos e filhos, além de adicionar fotografias e imagens de documentos ou registros. 
+                <strong>E ATENÇÃO!</strong> Só clique em “Não mostrar mais” depois que você dominar o uso deste sistema. O Arborea funciona offline e somente em computadores, e foi desenvolvido para você criar sua árvore genealógica pessoal de forma totalmente gratuita e ajudar a preservar a história de suas famílias. Compartilhe com seus parentes e amigos!
+            </p>
+        </div>
+        <div class="welcome-footer">
+            <button type="button" class="welcome-btn welcome-close-btn" onclick="closeWelcomeMessage()">Fechar</button>
+            <button type="button" class="welcome-btn welcome-never-btn" onclick="disableWelcomeMessage()">Não mostrar mais</button>
+        </div>
+    </div>
+</div>
+ 
+<script>
+let zoomScale = 1.0;
+let moveX = 0;
+let moveY = 0;
+let isDragging = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let initialMoveX = 0;
+let initialMoveY = 0;
+ 
+const viewport = document.getElementById('viewport');
+const treeContainer = document.getElementById('tree-container');
+
+function applyTransform() {
+    treeContainer.style.transform = `translate(${moveX}px, ${moveY}px) scale(${zoomScale})`;
+}
+ 
+// --- ZOOM COM A RODINHA DO MOUSE ---
+viewport.addEventListener('wheel', function(event) {
+    event.preventDefault();
+    const zoomStep = 0.012;
+    zoomScale -= event.deltaY * zoomStep;
+    if (zoomScale < 0.3) zoomScale = 0.3;
+    if (zoomScale > 3.0) zoomScale = 3.0;
+    applyTransform();
+}, { passive: false });
+ 
+// --- ARRASTAR A ÁRVORE COM A MÃOZINHA ---
+viewport.addEventListener('pointerdown', function(event) {
+    const editingField = document.activeElement;
+    if (editingField && editingField.matches('[contenteditable="true"]') && !editingField.contains(event.target)) {
+        editingField.blur();
+    }
+ 
+    if (
+        event.target.closest('button') ||
+        event.target.closest('input') ||
+        event.target.closest('.photo-box') ||
+        event.target.closest('[contenteditable="true"]') ||
+        event.target.closest('textarea')
+    ) {
+        return;
+    }
+    isDragging = true;
+    dragStartX = event.clientX;
+    dragStartY = event.clientY;
+    initialMoveX = moveX;
+    initialMoveY = moveY;
+    viewport.classList.add('dragging');
+    viewport.setPointerCapture(event.pointerId);
+    event.preventDefault();
+});
+ 
+viewport.addEventListener('pointermove', function(event) {
+    if (!isDragging) return;
+    moveX = initialMoveX + (event.clientX - dragStartX);
+    moveY = initialMoveY + (event.clientY - dragStartY);
+    applyTransform();
+});
+ 
+viewport.addEventListener('pointerup', function(event) {
+    if (!isDragging) return;
+    isDragging = false;
+    viewport.classList.remove('dragging');
+    try { viewport.releasePointerCapture(event.pointerId); } catch (e) {}
+});
+ 
+viewport.addEventListener('pointercancel', function(event) {
+    isDragging = false;
+    viewport.classList.remove('dragging');
+});
+ 
+viewport.addEventListener('dblclick', function(event) {
+    if (event.target === viewport || event.target === treeContainer) {
+        event.preventDefault();
+    }
+});
+ 
+// --- MANIPULAÇÃO DINÂMICA DA ÁRVORE ---
+function createCardDOM(defaultTitle = "Nome") {
+    const card = document.createElement('div');
+    card.className = 'person-card';
+    card.innerHTML = `
+        <button type="button" class="del-btn" onclick="deleteCard(this)" title="Excluir">×</button>
+        <button type="button" class="info-btn" onclick="toggleBio(this)" title="Biografia / Informações">?</button>
+        <button type="button" class="card-btn btn-north" onclick="handleParentClick(event, this)" title="Clique: +1 Ascendente | Duplo Clique: Pai e Mãe">+</button>
+        <div class="photo-box" onclick="this.querySelector('.file-input').click()">
+            <span class="photo-placeholder">📷</span>
+            <img class="photo-img" src="" style="display:none;" />
+            <input type="file" accept="image/*" class="file-input" onchange="window.handleImageUpload(event, this)" onclick="event.stopPropagation();" style="display:none;" />
+        </div>
+        <div class="card-name" contenteditable="true" data-placeholder="Seu Nome">${defaultTitle}</div>
+        <div class="card-birth-place" contenteditable="true" data-placeholder="Local de nascimento"></div>
+        <div class="card-birth-date" contenteditable="true" data-placeholder="Data de nascimento"></div>
+        <div class="card-death-place" contenteditable="true" data-placeholder="Local de falecimento"></div>
+        <div class="card-death-date" contenteditable="true" data-placeholder="Data de falecimento"></div>
+    `;
+    return card;
+}
+
+window.handleImageUpload = function(event, input) {
+    const file = event.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const box = input.closest('.photo-box'); 
+            const img = box.querySelector('.photo-img');
+            const placeholder = box.querySelector('.photo-placeholder');
+            img.src = e.target.result;
+            img.style.display = 'block';
+            placeholder.style.display = 'none';
+            input.value = '';
+        }
+        reader.readAsDataURL(file);
+    }
+};
+
+window.addBioImages = function(event) {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+    const editor = document.getElementById('bio-editor');
+    if (!editor) return;
+    Array.from(files).forEach(function(file) {
+        if (!file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = document.createElement('img');
+            img.src = e.target.result;
+            img.style.display = 'block';
+            img.style.maxWidth = '100%';
+            img.style.height = 'auto';
+            img.style.margin = '10px auto';
+            editor.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+    });
+    event.target.value = '';
+};
+
+window.handleParentClick = function(_, button) {
+    const row = button.closest('.family-unit').querySelector(':scope > .parents-row');
+    const n = row.querySelectorAll(':scope > .family-unit').length;
+    if (n < 2) createSingleParentDOM(row, n === 0 ? "Pai" : "Mãe");
+};
+
+function createSingleParentDOM(parentsRow, label) {
+    const familyUnit = document.createElement('div');
+    familyUnit.className = 'family-unit';
+    familyUnit.innerHTML = `
+        <div class="parents-row"></div>
+        <div class="siblings-row"></div>
+        <div class="children-row"></div>`;
+    familyUnit.querySelector('.siblings-row').appendChild(createCardDOM(label));
+    parentsRow.appendChild(familyUnit);
+}
+ 
+window.deleteCard = function(button) {
+    const card = button.closest('.person-card');
+    if (!card) return;
+    const siblingsRow = card.closest('.siblings-row');
+    const familyUnit = card.closest('.family-unit');
+    card.remove();
+    if (siblingsRow && siblingsRow.querySelectorAll('.person-card').length === 0) {
+        if (familyUnit && familyUnit.id !== 'root-unit') {
+            familyUnit.remove();
+        }
+    }
+};
+ 
+// --- QUADRO SOBREPOSTO DE BIOGRAFIA ---
+let currentBioCard = null;
+window.toggleBio = function(button) {
+    const card = button.closest('.person-card');
+    if (!card) return;
+    currentBioCard = card;
+    const overlay = document.getElementById('bio-overlay');
+    const editor = document.getElementById('bio-editor');
+    const nameDisplay = document.getElementById('bio-person-name');
+    const nameElement = card.querySelector('.card-name');
+    const personName = nameElement ? nameElement.innerText.trim(): '';
+    nameDisplay.innerText = personName;
+    editor.innerHTML = card.dataset.bio || '';
+    overlay.classList.add('active');
+    setTimeout(function() { editor.focus(); }, 50);
+};
+
+window.closeBioModal = function() {
+    const overlay = document.getElementById('bio-overlay');
+    overlay.classList.remove('active');
+    currentBioCard = null;
+};
+
+window.saveBioModal = function() {
+    if (!currentBioCard) return;
+    const editor = document.getElementById('bio-editor');
+    currentBioCard.dataset.bio = editor.innerHTML; 
+    closeBioModal();
+};
+
+// --- MENU SUSPENSO E FUNÇÕES DE EXPORTAR/IMPORTAR/SOBRE ---
+function toggleMenu(event) {
+    event.stopPropagation();
+    const dropdown = document.getElementById('arborea-dropdown');
+    dropdown.classList.toggle('active');
+}
+
+// Fechar menu ao clicar fora
+document.addEventListener('click', function(event) {
+    const dropdown = document.getElementById('arborea-dropdown');
+    const menuBtn = document.querySelector('.arborea-menu-btn');
+    if (dropdown && dropdown.classList.contains('active')) {
+        if (!dropdown.contains(event.target) && event.target !== menuBtn) {
+            dropdown.classList.remove('active');
+        }
+    }
+});
+
+function openAboutModal() {
+    const dropdown = document.getElementById('arborea-dropdown');
+    if (dropdown) dropdown.classList.remove('active');
+    const overlay = document.getElementById('about-overlay');
+    if (overlay) overlay.classList.add('active');
+}
+
+function closeAboutModal() {
+    const overlay = document.getElementById('about-overlay');
+    if (overlay) overlay.classList.remove('active');
+}
+
+// Salvar/Exportar Árvore (gera arquivo backup para o pendrive)
+function exportTree() {
+    const dropdown = document.getElementById('arborea-dropdown');
+    if (dropdown) dropdown.classList.remove('active');
+
+    const treeData = {
+        html: document.getElementById('tree-container').innerHTML,
+        zoom: zoomScale,
+        moveX: moveX,
+        moveY: moveY,
+        storageData: localStorage.getItem(STORAGE_KEY),
+        legacyHTML: localStorage.getItem('familyTreeHTML')
+    };
+
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(treeData, null, 2));
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.setAttribute("href", dataStr);
+    downloadAnchor.setAttribute("download", "arvore_arborea_backup.json");
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+}
+
+// Importar Árvore (carrega arquivo salvo)
+function importTree(event) {
+    const dropdown = document.getElementById('arborea-dropdown');
+    if (dropdown) dropdown.classList.remove('active');
+
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const imported = JSON.parse(e.target.result);
+            if (imported.html) {
+                restoringTree = true;
+                document.getElementById('tree-container').innerHTML = imported.html;
+                if (imported.zoom !== undefined) zoomScale = imported.zoom;
+                if (imported.moveX !== undefined) moveX = imported.moveX;
+                if (imported.moveY !== undefined) moveY = imported.moveY;
+                applyTransform();
+
+                if (imported.storageData) {
+                    localStorage.setItem(STORAGE_KEY, imported.storageData);
+                }
+                if (imported.legacyHTML) {
+                    localStorage.setItem('familyTreeHTML', imported.legacyHTML);
+                }
+                
+                restoringTree = false;
+                alert('Árvore importada com sucesso!');
+                location.reload();
+            } else {
+                alert('Arquivo inválido para importação.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Erro ao ler o arquivo de importação.');
+        }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+}
+
+// SALVAMENTO AUTOMÁTICO DA ÁRVORE // 
+const STORAGE_KEY = 'arvore_familiar_dados_v1';
+let restoringTree = false;
+ 
+function saveTreeAutomatically() {
+    if (restoringTree) return;
+    const tree = document.getElementById('tree-container');
+    if (!tree) return;
+ 
+    const clone = tree.cloneNode(true);
+ 
+    clone.querySelectorAll('.person-card').forEach(function(card) {
+        if (card.dataset.bio) {
+            card.setAttribute('data-bio', card.dataset.bio);
+        }
+    });
+    try {
+        localStorage.setItem(STORAGE_KEY, clone.innerHTML);
+    } catch (error) {
+        console.error('Não foi possível salvar a árvore automaticamente:', error);
+    }
+}
+ 
+setInterval(saveTreeAutomatically, 2000);
+
+window.addEventListener('DOMContentLoaded', function() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+        restoringTree = true;
+        const tree = document.getElementById('tree-container');
+        if (tree) {
+            tree.innerHTML = saved;
+            tree.querySelectorAll('.person-card').forEach(function(card) {
+                if (card.hasAttribute('data-bio')) {
+                    card.dataset.bio = card.getAttribute('data-bio');
+                }
+            });
+        }
+        restoringTree = false;
+    } else {
+        const savedTree = localStorage.getItem('familyTreeHTML');
+        if (savedTree) {
+            const tree = document.getElementById('tree-container');
+            if (tree) tree.innerHTML = savedTree;
+        }
+    }
+
+    const savedZoom = localStorage.getItem('familyTreeZoom');
+    const savedMoveX = localStorage.getItem('familyTreeMoveX');
+    const savedMoveY = localStorage.getItem('familyTreeMoveY');
+    if (savedZoom !== null) zoomScale = parseFloat(savedZoom);
+    if (savedMoveX !== null) moveX = parseFloat(savedMoveX);
+    if (savedMoveY !== null) moveY = parseFloat(savedMoveY);
+    applyTransform();
+ 
+    const welcomeOverlay = document.getElementById('welcome-overlay');
+    if (welcomeOverlay && localStorage.getItem('arborea_welcome_disabled') !== 'true') {
+        welcomeOverlay.classList.add('active');
+    }
+});
+ 
+function closeWelcomeMessage() {
+    const welcomeOverlay = document.getElementById('welcome-overlay');
+    if (welcomeOverlay) welcomeOverlay.classList.remove('active');
+}
+ 
+function disableWelcomeMessage() {
+    localStorage.setItem('arborea_welcome_disabled', 'true');
+    closeWelcomeMessage();
+}
+</script>
+</body>
+</html>
